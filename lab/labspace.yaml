@@ -1,26 +1,125 @@
-title: "My Lab"
-description: "A starter Labspace lab — edit these files, preview locally, and push to deploy."
+title: "Creating a More Secure Production with Containers"
+description: >
+  A hands-on, fully simulated lab covering all 8 container security best practices
+  using the catalog-service-node app — from surfacing CVEs with Docker Scout all the
+  way to Docker Hardened Images (DHI) with signed SBOM, VEX, FIPS, and SLSA provenance
+  attestations. Every command in the terminal is simulated, so it runs the same for
+  everyone with real Docker and Docker Scout output and nothing to install.
 
 # Command behaviour lives in simulator.yaml (relative to this file).
 simulator: simulator.yaml
 
-# One terminal tab. Add more (each with a unique id) for multi-shell labs.
+# A single simulated host terminal. Every docker / docker scout / git / npm command
+# is scripted in simulator.yaml.
 terminals:
   - id: host
     title: Terminal
     icon: terminal
 
-# Seed the virtual filesystem. Built-in `ls`/`cat` reflect these immediately.
+# Seed the virtual filesystem. Built-in `ls`/`cat` and :filelink reflect these
+# immediately. The Dockerfile starts in the "vulnerable" node:18 state that the
+# setup patch produces, so Demo #1 has something real to measure.
 files:
-  README.txt: |
-    Welcome to your lab's virtual filesystem.
-    Files created by scenarios and save-as blocks appear here too.
+  catalog-service-node/Dockerfile: |
+    ###########################################################
+    # Stage: base
+    ###########################################################
+    FROM node:18 AS base
 
-# Ordered instruction pages (markdown), rendered in the left-hand panel.
+    WORKDIR /usr/local/app
+    RUN useradd -m appuser && chown -R appuser /usr/local/app
+    USER appuser
+    COPY --chown=appuser:appuser package.json package-lock.json ./
+
+    ###########################################################
+    # Stage: dev
+    ###########################################################
+    FROM base AS dev
+    ENV NODE_ENV=development
+    RUN npm install
+    CMD ["yarn", "dev-container"]
+
+    ###########################################################
+    # Stage: final
+    ###########################################################
+    FROM base AS final
+    ENV NODE_ENV=production
+    RUN npm ci --production --ignore-scripts && npm cache clean --force
+    COPY ./src ./src
+
+    EXPOSE 3000
+
+    CMD [ "node", "src/index.js" ]
+  catalog-service-node/.github/workflows/pipeline-docker-cloud.yaml: |
+    name: Build and scan with Docker Scout
+
+    on:
+      push:
+        branches: [main]
+
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+
+          - name: Set up Docker Buildx
+            uses: docker/setup-buildx-action@v3
+
+          - name: Log in to Docker Hub
+            uses: docker/login-action@v3
+            with:
+              username: ${{ secrets.DOCKER_USER }}
+              password: ${{ secrets.DOCKER_PAT }}
+
+          - name: Build image
+            id: build
+            uses: docker/build-push-action@v6
+            with:
+              context: .
+              load: true
+              tags: catalog-service:${{ github.sha }}
+              sbom: true
+              provenance: mode=max
+
+          # Fail the build if fixable critical/high CVEs are present.
+          - name: Docker Scout CVEs
+            uses: docker/scout-action@v1
+            with:
+              command: cves
+              image: ${{ steps.build.outputs.imageid }}
+              only-severities: critical,high
+              exit-code: true
+
+# Ordered instruction pages, rendered in the left-hand panel.
 sections:
   - title: Introduction
-    contentPath: 00-intro.md
+    contentPath: 01-introduction.md
+  - title: Setup
+    contentPath: 02-setup.md
+  - title: "Demo #1 — Surface the Problem"
+    contentPath: 03-demo-surface-problem.md
+  - title: "Demo #2 — BP#1: Minimal Base Images"
+    contentPath: 04-demo-minimal-base.md
+  - title: "Demo #3 — BP#2: Multi-Stage Builds"
+    contentPath: 05-demo-multistage.md
+  - title: "Demo #4 — BP#3: Non-Root User"
+    contentPath: 06-demo-nonroot.md
+  - title: "Demo #5 — BP#4: Read-Only + Drop Capabilities"
+    contentPath: 07-demo-readonly-caps.md
+  - title: "Demo #6 — BP#5: Continuous Scanning"
+    contentPath: 08-demo-scanning.md
+  - title: "Demo #7 — BP#6,#7,#8: Secrets & Tools"
+    contentPath: 09-demo-secrets-tools.md
+  - title: "Demo #8 — Migrate to Docker Hardened Images"
+    contentPath: 10-demo-dhi-migration.md
+  - title: "Demo #9 — DHI Attestations + Scanners"
+    contentPath: 11-demo-dhi-attestations.md
 
-# $$name$$ in markdown is replaced with these values at render time.
+# $$name$$ substitution in markdown. `org` is overridden via ::variableDefinition
+# in Setup; `tier` / `dhiPrefix` are set by the ::variableSetButton picker there and
+# seeded with sensible free-tier defaults so every command reads correctly up front.
 variables:
-  name: world
+  org: my-org
+  tier: free
+  dhiPrefix: "dhi.io/"

@@ -1,44 +1,687 @@
 version: "2.0"
 
 metadata:
-  id: my-lab
-  title: "My Lab"
-  summary: "Describe what this lab teaches."
+  id: container-security
+  title: "Creating a More Secure Production with Containers"
+  summary: "Simulated catalog-service-node hardening: real Docker + Docker Scout output across all 8 container security best practices and a full Docker Hardened Images migration."
 
-# In-memory state. Scenarios read it in `when.state` and write it in `then.state`.
+# In-memory state. `docker images` reflects which tags have been built so the table
+# grows as the learner rebuilds — exactly like a real workstation.
 state:
-  greeted: false
+  images:
+    base: false
+    slim: false
+    dhi: false
 
 settings:
   pace:
-    pull: 900   # simulated layer download
+    pull: 700    # image / package layer fetch feel
+    build: 500   # BuildKit step feel
+    scan: 600    # Docker Scout indexing feel
 
 defaults:
   unmatched:
-    stderr: ["Error: that command isn't part of this lab yet."]
+    stderr:
+      - "This line isn't wired up in the simulator. The commands with a Run button are the ones to click."
     exit: 1
 
 scenarios:
-  # A plain command. `command:` is the leading tokens; trailing args are ignored
-  # unless you match them with `args:`.
-  - id: echo
-    when:
-      command: [echo]
-    then:
-      state: { greeted: true }
-      output: ["Hello from your lab!"]
+  # ══ Continuation-line no-ops ═══════════════════════════════════════════════
+  # The two hardened `docker run` blocks span several physical lines. Only the
+  # first line executes, but the validator checks every physical line, so each
+  # continuation flag (and the trailing bare image line) needs a silent handler.
+  - { id: noop-d,          when: { command: ["-d"] },                  then: { output: [] } }
+  - { id: noop-p,          when: { command: ["-p"] },                  then: { output: [] } }
+  - { id: noop-readonly,   when: { command: ["--read-only"] },         then: { output: [] } }
+  - { id: noop-capdrop,    when: { command: ["--cap-drop"] },          then: { output: [] } }
+  - { id: noop-user,       when: { command: ["--user"] },             then: { output: [] } }
+  - { id: noop-name,       when: { command: ["--name"] },             then: { output: [] } }
+  - { id: noop-tmpfs,      when: { command: ["--tmpfs"] },            then: { output: [] } }
+  - { id: noop-image-slim, when: { command: ["catalog-service:slim"] }, then: { output: [] } }
 
-  # Capture a positional argument and template it into the output. `{{ args.0 }}`
-  # is the first token after the command path.
-  - id: docker-run
+  - id: clear-noop
+    when: { command: [clear] }
+    then: { output: [] }
+
+  - id: cd-noop
+    when: { command: [cd] }
+    then: { output: [] }
+
+  # ══ Setup: auth, config, clone, bootstrap ══════════════════════════════════
+  - id: docker-login
+    when: { command: [docker, login] }
+    then:
+      output:
+        - "Authenticating with existing credentials..."
+        - "Login Succeeded"
+
+  - id: scout-config
+    when:
+      command: [docker, scout, config]
+      args: { 1: { any: true } }
+    then:
+      output:
+        - "Successfully set organization to {{ args.1 }}"
+
+  - id: git-clone
+    when: { command: [git, clone] }
+    then:
+      output:
+        - "Cloning into 'catalog-service-node'..."
+        - { text: "remote: Enumerating objects: 1284, done.", delay: pull }
+        - "remote: Counting objects: 100% (1284/1284), done."
+        - "remote: Compressing objects: 100% (742/742), done."
+        - { text: "Receiving objects: 100% (1284/1284), 2.31 MiB | 6.10 MiB/s, done.", delay: pull }
+        - "Resolving deltas: 100% (612/612), done."
+
+  - id: setup-script
+    when: { command: ["./demo/sdlc-e2e/setup.sh"] }
+    then:
+      output:
+        - "Applying demo patch to catalog-service-node..."
+        - "  • base image pinned back to node:18"
+        - "  • package.json dependencies downgraded to vulnerable versions"
+        - "  • package-lock.json regenerated"
+        - "[OK] Vulnerable starting state applied. You can now walk the hardening journey."
+
+  - id: docker-rm-generic
+    when: { command: [docker, rm] }
+    then:
+      output:
+        - "catalog-hardened"
+        - "catalog-hardened-tmpfs"
+
+  - id: npm-install
+    when: { command: [npm, install] }
+    then:
+      output:
+        - { text: "npm warn deprecated inflight@1.0.6: This module is not supported", delay: pull }
+        - { text: "added 428 packages, and audited 429 packages in 9s", delay: pull }
+        - "52 packages are looking for funding"
+        - "  run `npm fund` for details"
+        - "12 vulnerabilities (5 moderate, 5 high, 2 critical)"
+        - "To address issues, run: npm audit fix"
+
+  # ══ docker build (matched by -t tag; generic fallback last) ════════════════
+  - id: build-base
+    when:
+      command: [docker, build]
+      args: { -t: "catalog-service" }
+    then:
+      state: { images: { base: true } }
+      output:
+        - "[+] Building 74.2s (16/16) FINISHED                            docker:desktop-linux"
+        - { text: " => [internal] load build definition from Dockerfile", delay: build }
+        - " => [internal] load metadata for docker.io/library/node:18"
+        - { text: " => [base 1/4] FROM docker.io/library/node:18@sha256:a2f3f...", delay: pull }
+        - " => [internal] load build context (transferring 1.28MB)"
+        - { text: " => [final 3/4] RUN npm ci --production --ignore-scripts && npm cache clean --force", delay: build }
+        - " => exporting to image"
+        - " => => writing image sha256:360db4f00cbd2b...  (413MB)"
+        - " => => naming to docker.io/library/catalog-service:latest"
+        - " => exporting sbom / provenance attestations"
+
+  - id: build-slim
+    when:
+      command: [docker, build]
+      args: { -t: "catalog-service:slim" }
+    then:
+      state: { images: { slim: true } }
+      output:
+        - "[+] Building 41.6s (16/16) FINISHED                            docker:desktop-linux"
+        - { text: " => [internal] load metadata for docker.io/library/node:25-slim", delay: pull }
+        - { text: " => [base 1/4] FROM docker.io/library/node:25-slim@sha256:8d03c...", delay: pull }
+        - { text: " => [final 3/4] RUN npm ci --production --ignore-scripts && npm cache clean --force", delay: build }
+        - " => exporting to image"
+        - " => => writing image sha256:8d03cef7a79f2c...  (84.1MB content)"
+        - " => => naming to docker.io/library/catalog-service:slim"
+        - " => exporting sbom / provenance attestations"
+
+  - id: build-dev
+    when:
+      command: [docker, build]
+      args: { -t: "catalog-service:dev" }
+    then:
+      output:
+        - "[+] Building 38.9s (12/12) FINISHED                            docker:desktop-linux"
+        - " => [internal] load build definition from Dockerfile"
+        - { text: " => [dev 2/2] RUN npm install", delay: build }
+        - " => exporting to image"
+        - " => => naming to docker.io/library/catalog-service:dev"
+
+  - id: build-prod
+    when:
+      command: [docker, build]
+      args: { -t: "catalog-service:prod" }
+    then:
+      output:
+        - "[+] Building 22.4s (13/13) FINISHED                            docker:desktop-linux"
+        - " => [internal] load build definition from Dockerfile"
+        - { text: " => [final 2/3] RUN npm ci --production --ignore-scripts && npm cache clean --force", delay: build }
+        - " => exporting to image"
+        - " => => naming to docker.io/library/catalog-service:prod"
+
+  - id: build-dhi
+    when:
+      command: [docker, build]
+      args: { -t: "catalog-service:dhi" }
+    then:
+      state: { images: { dhi: true } }
+      output:
+        - "[+] Building 33.1s (18/18) FINISHED                            docker:desktop-linux"
+        - { text: " => [internal] load metadata for dhi.io/node:24-debian13-dev", delay: pull }
+        - { text: " => [internal] load metadata for dhi.io/node:24-debian13", delay: pull }
+        - { text: " => [production-dependencies 2/2] RUN npm ci --production --ignore-scripts && npm cache clean --force", delay: build }
+        - " => [final 2/3] COPY --from=production-dependencies /usr/local/app/node_modules ./node_modules"
+        - " => exporting to image"
+        - " => => writing image sha256:ac3a0d465de4a1...  (40.3MB content)"
+        - " => => naming to docker.io/library/catalog-service:dhi"
+        - " => exporting sbom / provenance attestations"
+
+  # BuildKit secret example (Demo #7) and any other tag.
+  - id: build-generic
+    when: { command: [docker, build] }
+    then:
+      output:
+        - "[+] Building 4.2s (9/9) FINISHED                               docker:desktop-linux"
+        - " => [internal] load build definition from Dockerfile"
+        - " => [1/2] FROM docker.io/library/node:25-slim"
+        - { text: " => [2/2] RUN --mount=type=secret,id=mysecret cat /run/secrets/mysecret", delay: build }
+        - "      (secret is mounted only for this RUN — never written to any layer)"
+        - " => exporting to image"
+        - " => => naming to docker.io/library/myapp:latest"
+
+  # ══ docker images (state-gated: table grows as tags are built) ═════════════
+  - id: images-dhi
+    when:
+      command: [docker, images]
+      state: { images.dhi: true }
+    then:
+      output:
+        - "IMAGE                    ID             DISK USAGE   CONTENT SIZE"
+        - "catalog-service:dhi      ac3a0d465de4        191MB         40.3MB"
+        - "catalog-service:latest   48806e62b871       1.62GB          413MB"
+        - "catalog-service:slim     8d03cef7a79f        368MB         84.1MB"
+
+  - id: images-slim
+    when:
+      command: [docker, images]
+      state: { images.slim: true }
+    then:
+      output:
+        - "IMAGE                    ID             DISK USAGE   CONTENT SIZE"
+        - "catalog-service:latest   48806e62b871       1.62GB          413MB"
+        - "catalog-service:slim     8d03cef7a79f        368MB         84.1MB"
+
+  - id: images-base
+    when: { command: [docker, images] }
+    then:
+      output:
+        - "IMAGE                    ID             DISK USAGE   CONTENT SIZE"
+        - "catalog-service:latest   48806e62b871       1.62GB          413MB"
+
+  # ══ Docker Scout: quickview (matched by image tag) ═════════════════════════
+  - id: scout-quickview-dhi
+    when:
+      command: [docker, scout, quickview]
+      args: { 0: "catalog-service:dhi" }
+    then:
+      output:
+        - { text: "    i  Target             │  catalog-service:dhi         │    0C     0H     0M     0L", delay: scan }
+        - "       Base image         │  dhi.io/node:24-debian13     │    0C     0H     0M     0L"
+        - ""
+        - "  Policy status  SUCCEEDED  (7/7 policies met)"
+        - ""
+        - "    Status │                     Policy                     │  Results"
+        - "  ─────────┼────────────────────────────────────────────────┼──────────"
+        - "    ✓      │ Default non-root user                          │"
+        - "    ✓      │ No AGPL v3 licenses                            │"
+        - "    ✓      │ No fixable critical or high vulnerabilities    │"
+        - "    ✓      │ No high-profile vulnerabilities               │"
+        - "    ✓      │ No unapproved base images                     │"
+        - "    ✓      │ Supply chain attestations                     │"
+        - "    ✓      │ No outdated base images                       │"
+
+  - id: scout-quickview-slim
+    when:
+      command: [docker, scout, quickview]
+      args: { 0: "catalog-service:slim" }
+    then:
+      output:
+        - { text: "    i  Target             │  catalog-service:slim  │    0C     2H     2M    24L", delay: scan }
+        - "       Base image         │  node:25-slim          │    0C     1H     2M    24L"
+        - ""
+        - "    Status │                     Policy                     │  Results"
+        - "  ─────────┼────────────────────────────────────────────────┼──────────"
+        - "    ✓      │ Default non-root user                          │"
+        - "    !      │ Fixable critical or high vulnerabilities found │    0C    2H"
+
+  - id: scout-quickview-base
+    when:
+      command: [docker, scout, quickview]
+      args: { 0: "catalog-service" }
+    then:
+      output:
+        - { text: "    i  Target             │  catalog-service:latest  │    2C    26H    25M   122L     4?", delay: scan }
+        - "       digest           │  360db4f00cbd            │"
+        - "       Base image         │  node:18                 │    2C    26H    25M   122L     4?"
+        - "       Updated base image │  node:25-slim            │    0C     1H     2M    24L"
+        - "                          │                          │    -2    -25    -23    -98     -4"
+
+  # ══ Docker Scout: policy ═══════════════════════════════════════════════════
+  - id: scout-policy
+    when: { command: [docker, scout, policy] }
+    then:
+      output:
+        - { text: "Policy status  FAILED  (4/7 policies met)", delay: scan }
+        - ""
+        - "  Status │                     Policy                     │           Results"
+        - "─────────┼────────────────────────────────────────────────┼──────────────────────────────"
+        - "  ✓      │ Default non-root user                          │"
+        - "  !      │ AGPL v3 licenses found                         │    3 packages"
+        - "  !      │ Fixable critical or high vulnerabilities found │    2C    26H     0M     0L"
+        - "  ✓      │ No high-profile vulnerabilities                │"
+        - "  ✓      │ No outdated base images                        │"
+        - "  !      │ Unapproved base images found                   │    1 deviation"
+        - "  ✓      │ Supply chain attestations                      │    0 deviations"
+
+  # ══ Docker Scout: cves ═════════════════════════════════════════════════════
+  - id: scout-cves-packages
+    when:
+      command: [docker, scout, cves]
+      args:
+        0: "catalog-service:slim"
+        --format: "only-packages"
+    then:
+      output:
+        - { text: "    i  Indexing catalog-service:slim ...", delay: scan }
+        - ""
+        - "  NAME              VERSION       TYPE"
+        - "  base-files        13.5          deb"
+        - "  libc6             2.41-12       deb"
+        - "  openssl           3.5.0-1       deb"
+        - "  node              25.0.0        binary"
+        - "  ... (272 packages total)"
+        - ""
+        - "  272 packages"
+
+  - id: scout-cves-prod
+    when:
+      command: [docker, scout, cves]
+      args: { 0: "catalog-service:prod" }
+    then:
+      output:
+        - { text: "    i  Indexing catalog-service:prod ...", delay: scan }
+        - ""
+        - "  ## Overview"
+        - "                    │       Analyzed Image"
+        - "  ──────────────────┼──────────────────────────"
+        - "    Target          │  catalog-service:prod"
+        - "      vulnerabilities│    0C     2H     0M     0L"
+        - ""
+        - "  ✓ No critical vulnerabilities. --ignore-scripts kept post-install hooks out of npm ci."
+
+  - id: scout-cves-slim
+    when:
+      command: [docker, scout, cves]
+      args: { 0: "catalog-service:slim" }
+    then:
+      output:
+        - { text: "    i  Indexing catalog-service:slim ...", delay: scan }
+        - ""
+        - "  ## Overview"
+        - "                    │       Analyzed Image"
+        - "  ──────────────────┼──────────────────────────"
+        - "    Target          │  catalog-service:slim"
+        - "      vulnerabilities│    0C     2H     2M    24L"
+        - ""
+        - "  ## Packages and Vulnerabilities"
+        - ""
+        - "    0C     2H     2M    24L  node 25.0.0"
+        - "  pkg:deb/debian/libperl5.40@5.40.1-3"
+        - ""
+        - "    ✗ HIGH CVE-2025-40909 [Perl race condition]"
+        - "      https://scout.docker.com/v/CVE-2025-40909"
+        - "      Affected range : <5.40.1-4"
+        - "      Fixed version  : 5.40.1-4"
+
+  - id: scout-cves-generic
+    when: { command: [docker, scout, cves] }
+    then:
+      output:
+        - "    i  No fixable critical or high vulnerabilities found."
+
+  # ══ Docker Scout: compare (matched by first-positional image) ══════════════
+  - id: scout-compare-dhi
+    when:
+      command: [docker, scout, compare]
+      args: { 0: "catalog-service:dhi" }
+    then:
+      output:
+        - { text: "    i  Comparing catalog-service:dhi  →  catalog-service:latest", delay: scan }
+        - ""
+        - "                    │  catalog-service:dhi  │  catalog-service:latest"
+        - "  ──────────────────┼───────────────────────┼──────────────────────────"
+        - "    vulnerabilities │  0C  0H   0M    0L     │  2C  26H  25M  122L  4?"
+        - "    size            │  40 MB (-358 MB)      │  398 MB"
+        - "    packages        │  211 (-595)           │  806"
+        - ""
+        - "  595 packages removed · 179 vulnerabilities removed · image 10x smaller."
+
+  - id: scout-compare-slim
+    when:
+      command: [docker, scout, compare]
+      args: { 0: "catalog-service:slim" }
+    then:
+      output:
+        - { text: "    i  Comparing catalog-service:slim  →  catalog-service:latest", delay: scan }
+        - ""
+        - "                    │  catalog-service:slim │  catalog-service:latest"
+        - "  ──────────────────┼───────────────────────┼──────────────────────────"
+        - "    vulnerabilities │  0C   2H   2M   24L   │  2C  26H  25M  122L  4?"
+        - "    size            │  84 MB (-314 MB)      │  398 MB"
+        - "    packages        │  272 (-534)           │  806"
+        - ""
+        - "  Removed: 2 critical, 25 high. One FROM line changed."
+
+  # ══ Docker Scout: recommendations ══════════════════════════════════════════
+  - id: scout-recommendations
+    when: { command: [docker, scout, recommendations] }
+    then:
+      output:
+        - { text: "    i  Analyzing base image node:25-slim", delay: scan }
+        - ""
+        - "  Recommended fixes for base image node:25-slim"
+        - ""
+        - "    Tag                    Details                                Pushed        Vulnerabilities"
+        - "    node:25-slim (current) 322MB · 272 packages                   1 week ago    0C  2H  2M  24L"
+        - "  ✓ dhi.io/node:24-debian13  distroless · 12 packages · signed    2 days ago    0C  0H  0M   0L"
+        - ""
+        - "  Migrating to the Docker Hardened Image resolves all remaining fixable CVEs."
+
+  # ══ Docker Scout: attest list / get, vex ═══════════════════════════════════
+  - id: scout-attest-list-app
+    when:
+      command: [docker, scout, attest, list]
+      args: { 0: "catalog-service:dhi" }
+    then:
+      output:
+        - "    i  Attestations for catalog-service:dhi"
+        - ""
+        - "  PREDICATE-TYPE                                    SIGNED"
+        - "  https://cyclonedx.org/bom                         ✓"
+        - "  https://spdx.dev/Document                         ✓"
+        - "  https://scout.docker.com/sbom                     ✓"
+        - "  https://openvex.dev/ns                            ✓"
+        - "  https://slsa.dev/provenance/v1                    ✓"
+
+  - id: scout-attest-list-dhi
+    when: { command: [docker, scout, attest, list] }
+    then:
+      output:
+        - "    i  Attestations for dhi.io/node:24-debian13"
+        - ""
+        - "  PREDICATE-TYPE                                    SIGNED   BY"
+        - "  https://cyclonedx.org/bom                         ✓        docker.io/docker"
+        - "  https://spdx.dev/Document                         ✓        docker.io/docker"
+        - "  https://scout.docker.com/sbom                     ✓        docker.io/docker"
+        - "  https://openvex.dev/ns                            ✓        docker.io/docker"
+        - "  https://in-toto.io/attestation/vulns/v0.1         ✓        docker.io/docker"
+        - "  https://slsa.dev/provenance/v1                    ✓        docker.io/docker"
+        - "  https://slsa.dev/verification_summary/v1          ✓        docker.io/docker"
+        - "  https://scout.docker.com/health/v0.1              ✓        docker.io/docker"
+        - "  https://scout.docker.com/secret-scan/v0.1         ✓        docker.io/docker"
+        - "  https://scout.docker.com/test-report/v0.1         ✓        docker.io/docker"
+
+  - id: scout-attest-get-fips
+    when:
+      command: [docker, scout, attest, get]
+      args: { --predicate-type: "https://docker.com/dhi/fips/v0.1" }
+    then:
+      output:
+        - "{"
+        - '  "certification": "CMVP #4985",'
+        - '  "certificationUrl": "https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/4985",'
+        - '  "name": "OpenSSL FIPS Provider",'
+        - '  "standard": "FIPS 140-3",'
+        - '  "status": "active",'
+        - '  "sunsetDate": "2030-03-10"'
+        - "}"
+
+  - id: scout-attest-get-stig
+    when:
+      command: [docker, scout, attest, get]
+      args: { --predicate-type: "https://docker.com/dhi/stig/v0.1" }
+    then:
+      output:
+        - "{"
+        - '  "benchmark": "DISA STIG for General Purpose Operating System (GPOS)",'
+        - '  "version": "V2R4",'
+        - '  "profile": "MAC-1_Sensitive",'
+        - '  "result": { "pass": 246, "fail": 0, "notApplicable": 39 },'
+        - '  "evaluatedAt": "2026-07-24T02:11:07Z"'
+        - "}"
+
+  - id: scout-attest-get-spdx
+    when:
+      command: [docker, scout, attest, get]
+      args: { --predicate-type: "https://spdx.dev/Document" }
+    then:
+      output:
+        - "{"
+        - '  "spdxVersion": "SPDX-2.3",'
+        - '  "dataLicense": "CC0-1.0",'
+        - '  "name": "dhi.io/node:24-debian13",'
+        - '  "packages": ['
+        - '    { "name": "base-files", "versionInfo": "13.5", "licenseConcluded": "GPL-3.0" },'
+        - '    { "name": "libc6", "versionInfo": "2.41-12", "licenseConcluded": "LGPL-2.1" },'
+        - '    { "name": "openssl", "versionInfo": "3.5.0-1", "licenseConcluded": "Apache-2.0" }'
+        - "  ],"
+        - '  "relationships": [ { "relationshipType": "CONTAINS" } ]'
+        - "}"
+
+  - id: scout-attest-get-generic
+    when: { command: [docker, scout, attest, get] }
+    then:
+      output:
+        - "    i  Attestation retrieved and signature verified (docker.io/docker)."
+
+  - id: scout-vex
+    when: { command: [docker, scout, vex] }
+    then:
+      files:
+        - create: vex.json
+          content: |
+            {
+              "@context": "https://openvex.dev/ns/v0.2.0",
+              "author": "Docker Scout",
+              "statements": [
+                {
+                  "vulnerability": { "name": "CVE-2025-40909" },
+                  "products": [ "pkg:docker/catalog-service@dhi" ],
+                  "status": "not_affected",
+                  "justification": "vulnerable_code_not_in_execute_path"
+                }
+              ]
+            }
+      output:
+        - "    i  Merged VEX document written to vex.json"
+        - "       1 statement · CVE-2025-40909 marked not_affected"
+
+  # ══ Docker Scout: config already handled above; safety net for any subcmd ══
+  - id: scout-generic
+    when: { command: [docker, scout] }
+    then:
+      output: ["    i  Docker Scout command completed."]
+
+  # ══ docker run (specific → generic) ════════════════════════════════════════
+  - id: run-getuid
+    when:
+      command: [docker, run]
+      args: { -e: true }
+    then:
+      output: ["1000"]
+
+  - id: run-whoami
+    when:
+      command: [docker, run]
+      args: { 1: "whoami" }
+    then:
+      output: ["appuser"]
+
+  - id: run-which
     when:
       command: [docker, run]
       args:
-        0: { any: true }
+        1: "which"
+        2: { any: true }
+    then:
+      output: ["{{ args.2 }} not found — good"]
+
+  - id: run-dhi-sh
+    when:
+      command: [docker, run]
+      args:
+        0: "catalog-service:dhi"
+        1: "sh"
+    then:
+      stderr:
+        - "docker: Error response from daemon: failed to create task for container:"
+        - "exec: \"sh\": executable file not found in $PATH"
+        - "The DHI runtime is distroless — there is no shell to drop into."
+      exit: 127
+
+  - id: run-slim-sh
+    when:
+      command: [docker, run]
+      args:
+        0: "catalog-service:slim"
+        1: "sh"
+    then:
+      output: ["shell available — attack surface"]
+
+  # The multi-line hardened blocks land here (first line is just `docker run`).
+  - id: run-generic
+    when: { command: [docker, run] }
     then:
       output:
-        - "Unable to find image '{{ args.0 }}' locally"
-        - { text: "latest: Pulling from library/{{ args.0 }}", delay: short }
-        - { text: "a480a496...: Pull complete", delay: pull }
-        - { text: "Status: Downloaded newer image for {{ args.0 }}", delay: short }
-        - "Hello from Docker!"
+        - { text: "9e42c1b7a5d3f0c8b6a4e2d1f9c7b5a3e1d9f7c5b3a1e9d7f5c3b1a9e7d5c3b1", delay: build }
+
+  # ══ docker ps / exec / inspect / history ═══════════════════════════════════
+  - id: docker-ps
+    when: { command: [docker, ps] }
+    then:
+      output:
+        - "CONTAINER ID   IMAGE                  COMMAND                  STATUS         PORTS                    NAMES"
+        - "9e42c1b7a5d3   catalog-service:slim   \"node src/index.js\"      Up 4 seconds   0.0.0.0:3100->3000/tcp   catalog-hardened"
+
+  - id: exec-tmpfs
+    when:
+      command: [docker, exec]
+      args: { 0: "catalog-hardened-tmpfs" }
+    then:
+      output: ["test"]
+
+  - id: exec-readonly
+    when:
+      command: [docker, exec]
+      args: { 0: "catalog-hardened" }
+    then:
+      stderr: ["sh: /tmp/test.txt: Read-only file system"]
+      exit: 1
+
+  - id: docker-inspect
+    when: { command: [docker, inspect] }
+    then:
+      output: ["ReadonlyRootfs=true CapDrop=[ALL]"]
+
+  - id: docker-history
+    when: { command: [docker, history] }
+    then:
+      output:
+        - "IMAGE          CREATED         CREATED BY                                      SIZE      COMMENT"
+        - "8d03cef7a79f   2 minutes ago   CMD [\"node\" \"src/index.js\"]                     0B        buildkit.dockerfile.v0"
+        - "<missing>      2 minutes ago   COPY ./src ./src                                18.2kB    buildkit.dockerfile.v0"
+        - "<missing>      2 minutes ago   RUN npm ci --production --ignore-scripts ...     41.1MB    buildkit.dockerfile.v0"
+        - "<missing>      2 minutes ago   COPY package.json package-lock.json ./          182kB     buildkit.dockerfile.v0"
+        - "<missing>      2 minutes ago   USER appuser                                    0B        buildkit.dockerfile.v0"
+        - "<missing>      2 minutes ago   RUN useradd -m appuser && chown -R appuser ...   4.53kB    buildkit.dockerfile.v0"
+        - "<missing>      1 week ago      /bin/sh -c #(nop)  CMD [\"node\"]                 0B"
+        - ""
+        - "No credentials, tokens, or keys are visible in any layer."
+
+  # ══ docker buildx / trust ══════════════════════════════════════════════════
+  - id: buildx-inspect
+    when: { command: [docker, buildx, imagetools, inspect] }
+    then:
+      output:
+        - "{"
+        - '  "buildType": "https://mobyproject.org/buildkit@v1",'
+        - '  "builder": { "id": "docker.io/docker/dhi-builder" },'
+        - '  "invocation": {'
+        - '    "configSource": { "uri": "git+https://github.com/docker/hardened-images" },'
+        - '    "parameters": { "frontend": "dockerfile.v0" }'
+        - "  },"
+        - '  "materials": ['
+        - '    { "uri": "pkg:docker/debian@13", "digest": { "sha256": "a2f3f..." } }'
+        - "  ],"
+        - '  "metadata": { "reproducible": true, "completeness": { "parameters": true } }'
+        - "}"
+
+  - id: docker-trust
+    when: { command: [docker, trust] }
+    then:
+      output:
+        - "Signatures for dhi.io/node:24-debian13"
+        - ""
+        - "SIGNED TAG          DIGEST                                     SIGNERS"
+        - "24-debian13         a2f3f4b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e   docker"
+        - ""
+        - "List of signers and their keys for dhi.io/node:24-debian13"
+        - ""
+        - "SIGNER    KEYS"
+        - "docker    6f2c1a9b4e8d"
+        - ""
+        - "Administrative keys for dhi.io/node:24-debian13"
+        - "  Repository Key:  8b1f...c3a2"
+        - "  Root Key:        4d9e...f70b"
+
+  # ══ docker generic fallback (version) ══════════════════════════════════════
+  - id: docker-generic
+    when: { command: [docker] }
+    then:
+      output: ["Docker version 28.3.1, build a1b2c3d"]
+
+  # ══ curl / grype / trivy ═══════════════════════════════════════════════════
+  - id: curl-app
+    when: { command: [curl] }
+    then:
+      output:
+        - '[{"id":1,"name":"Wireless Mouse","price":29.99,"upc":"0123456789012"},{"id":2,"name":"Mechanical Keyboard","price":89.99,"upc":"0123456789029"}]'
+
+  - id: grype-vex
+    when: { command: [grype] }
+    then:
+      output:
+        - " ✔ Vulnerability DB                [updated]"
+        - " ✔ Scanned for vulnerabilities     [0 vulnerability matches]"
+        - " ✔ Applied VEX records             [1 CVE marked not_affected, suppressed]"
+        - "No vulnerabilities found"
+
+  - id: trivy-vex
+    when: { command: [trivy] }
+    then:
+      output:
+        - "catalog-service:dhi (debian 13)"
+        - "Total: 0 (CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0)"
+        - ""
+        - "Suppressed Vulnerabilities (Total: 1)  — via OpenVEX not_affected"
+        - "CVE-2025-40909  perl  not_affected  vulnerable_code_not_in_execute_path"
+
+  # ══ echo ═══════════════════════════════════════════════════════════════════
+  - id: echo-generic
+    when:
+      command: [echo]
+      args: { 0: { any: true } }
+    then:
+      output: ["{{ args.0 }}"]
