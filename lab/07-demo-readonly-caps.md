@@ -51,7 +51,7 @@ curl http://localhost:3100
 docker exec catalog-hardened sh -c "echo test > /tmp/test.txt"
 ```
 
-Expected: `sh: /tmp/test.txt: Read-only file system`
+Expected: `sh: 1: cannot create /tmp/test.txt: Read-only file system`
 
 The attacker gained code execution but **cannot write anywhere** — no dropping
 payloads, no modifying config files, no creating SUID binaries.

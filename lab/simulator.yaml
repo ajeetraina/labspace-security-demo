@@ -333,17 +333,15 @@ scenarios:
         - "                    │       Analyzed Image"
         - "  ──────────────────┼──────────────────────────"
         - "    Target          │  catalog-service:slim"
-        - "      vulnerabilities│    0C     2H     2M    24L"
+        - "      vulnerabilities│    0C     2H     0M     0L   (filtered: critical, high)"
         - ""
         - "  ## Packages and Vulnerabilities"
         - ""
-        - "    0C     2H     2M    24L  node 25.0.0"
-        - "  pkg:deb/debian/libperl5.40@5.40.1-3"
+        - "    0C  2H  in the node:25-slim base layer — both fixable, fixed versions available upstream."
+        - "    ✓ 0 critical."
         - ""
-        - "    ✗ HIGH CVE-2025-40909 [Perl race condition]"
-        - "      https://scout.docker.com/v/CVE-2025-40909"
-        - "      Affected range : <5.40.1-4"
-        - "      Fixed version  : 5.40.1-4"
+        - "    i  Re-run without --only-severity to also see 2 medium (incl. CVE-2025-40909,"
+        - "       Perl threads working-directory race, MEDIUM 5.9) and 24 low."
 
   - id: scout-cves-generic
     when: { command: [docker, scout, cves] }
@@ -382,7 +380,7 @@ scenarios:
         - "    size            │  84 MB (-314 MB)      │  398 MB"
         - "    packages        │  272 (-534)           │  806"
         - ""
-        - "  Removed: 2 critical, 25 high. One FROM line changed."
+        - "  2 critical removed · 314 MB smaller · 534 fewer packages. One FROM line changed."
 
   # ══ Docker Scout: recommendations ══════════════════════════════════════════
   - id: scout-recommendations
@@ -522,28 +520,52 @@ scenarios:
     then:
       output: ["1000"]
 
+  # NOTE ON INDEXING: the parser treats `--rm` as a flag that captures the next
+  # token as its value, so in `docker run --rm <image> <cmd> …` the image is
+  # `{{ args.rm }}` and positional 0 is the command word (whoami / which / sh).
   - id: run-whoami
     when:
       command: [docker, run]
-      args: { 1: "whoami" }
+      args: { 0: "whoami" }
     then:
       output: ["appuser"]
 
-  - id: run-which
+  # `which <tool>` on node:25-slim. Real results: the node runtime + npm/yarn and
+  # Debian's apt-get ARE present (so `which` prints their path and the `|| echo`
+  # never runs); git/curl/wget/sudo are NOT in the slim image (so `|| echo` fires).
+  - id: run-which-node-tools
     when:
       command: [docker, run]
       args:
-        1: "which"
-        2: { any: true }
+        0: "which"
+        1: { oneOf: ["npm", "yarn", "node", "npx", "corepack"] }
     then:
-      output: ["{{ args.2 }} not found — good"]
+      output: ["/usr/local/bin/{{ args.1 }}"]
+
+  - id: run-which-os-tools
+    when:
+      command: [docker, run]
+      args:
+        0: "which"
+        1: { oneOf: ["apt-get", "apt", "dpkg"] }
+    then:
+      output: ["/usr/bin/{{ args.1 }}"]
+
+  - id: run-which-absent
+    when:
+      command: [docker, run]
+      args:
+        0: "which"
+        1: { oneOf: ["git", "curl", "wget", "sudo"] }
+    then:
+      output: ["{{ args.1 }} not found — good"]
 
   - id: run-dhi-sh
     when:
       command: [docker, run]
       args:
-        0: "catalog-service:dhi"
-        1: "sh"
+        --rm: "catalog-service:dhi"
+        0: "sh"
     then:
       stderr:
         - "docker: Error response from daemon: failed to create task for container:"
@@ -555,8 +577,8 @@ scenarios:
     when:
       command: [docker, run]
       args:
-        0: "catalog-service:slim"
-        1: "sh"
+        --rm: "catalog-service:slim"
+        0: "sh"
     then:
       output: ["shell available — attack surface"]
 
@@ -587,8 +609,8 @@ scenarios:
       command: [docker, exec]
       args: { 0: "catalog-hardened" }
     then:
-      stderr: ["sh: /tmp/test.txt: Read-only file system"]
-      exit: 1
+      stderr: ["sh: 1: cannot create /tmp/test.txt: Read-only file system"]
+      exit: 2
 
   - id: docker-inspect
     when: { command: [docker, inspect] }
@@ -653,11 +675,14 @@ scenarios:
       output: ["Docker version 28.3.1, build a1b2c3d"]
 
   # ══ curl / grype / trivy ═══════════════════════════════════════════════════
+  # The backend's GET / route responds with a plain-text greeting (see
+  # src/index.js in dockersamples/catalog-service-node). Products live at
+  # /api/products, which needs Postgres — the root path is the safe health check.
   - id: curl-app
     when: { command: [curl] }
     then:
       output:
-        - '[{"id":1,"name":"Wireless Mouse","price":29.99,"upc":"0123456789012"},{"id":2,"name":"Mechanical Keyboard","price":89.99,"upc":"0123456789029"}]'
+        - "Hello World!!!"
 
   - id: grype-vex
     when: { command: [grype] }
