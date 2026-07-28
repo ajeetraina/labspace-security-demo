@@ -115,6 +115,10 @@ sections:
     contentPath: 10-demo-dhi-migration.md
   - title: "Demo #9 — DHI Attestations + Scanners"
     contentPath: 11-demo-dhi-attestations.md
+  - title: "Demo #10 — Customize a Docker Hardened Image"
+    contentPath: 12-demo-customize-dhi.md
+  - title: "Demo #11 — Hardened System Packages"
+    contentPath: 13-demo-hardened-packages.md
 
 # $$name$$ substitution in markdown. `org` is overridden via ::variableDefinition
 # in Setup; `tier` / `dhiPrefix` are set by the ::variableSetButton picker there and

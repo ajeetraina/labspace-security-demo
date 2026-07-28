@@ -41,6 +41,8 @@ removing unnecessary components to significantly reduce the attack surface:
 | #7 | BP#6, #7, #8: Secrets management + limit dev/OS tools |
 | #8 | Migrate catalog-service-node to DHI |
 | #9 | DHI attestations — SBOM, VEX, FIPS, SLSA, scanner integration |
+| #10 | Customize a DHI — add packages & OCI artifacts, keep the guarantees |
+| #11 | Hardened system packages in your own Alpine / Debian Dockerfile |
 
 > **Key numbers you will reproduce:**
 > - `node:18` → **242 CVEs, 693 packages**

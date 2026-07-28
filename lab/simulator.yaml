@@ -178,6 +178,142 @@ scenarios:
         - " => => naming to docker.io/library/catalog-service:dhi"
         - " => exporting sbom / provenance attestations"
 
+  # ══ Demo #11 — hardened system packages in your own Dockerfile ═════════════
+  # These -t tags are specific, so they must sit above `build-generic`.
+  - id: build-alpine-hardened
+    when:
+      command: [docker, build]
+      args: { -t: "myapp:alpine-hardened" }
+    then:
+      output:
+        - "[+] Building 9.4s (9/9) FINISHED                               docker:desktop-linux"
+        - " => [internal] load build definition from Dockerfile"
+        - { text: " => [1/4] FROM docker.io/library/alpine:3.23", delay: pull }
+        - { text: " => [2/4] RUN cd /etc/apk/keys && wget https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub", delay: pull }
+        - " => [3/4] RUN echo \"https://dhi.io/apk/alpine/v3.23/main\" > /etc/apk/repositories"
+        - { text: " => [4/4] RUN apk update && apk add libpng", delay: build }
+        - "      fetch https://dhi.io/apk/alpine/v3.23/main/x86_64/APKINDEX.tar.gz"
+        - "      (1/1) Installing libpng (1.6.44-r0)  — signature OK, provenance verified"
+        - " => exporting to image"
+        - " => => naming to docker.io/library/myapp:alpine-hardened"
+
+  - id: build-debian-hardened
+    when:
+      command: [docker, build]
+      args: { -t: "myapp:debian-hardened" }
+    then:
+      output:
+        - "[+] Building 12.7s (8/8) FINISHED                              docker:desktop-linux"
+        - " => [internal] load build definition from Dockerfile"
+        - { text: " => [1/5] FROM docker.io/library/debian:trixie-slim", delay: pull }
+        - " => [2/5] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg"
+        - { text: " => [3/5] RUN curl -fsSL https://dhi.io/keyring/dhi-deb-gpg.D46852F6925E9F71.key | gpg --dearmor -o /usr/share/keyrings/dhi-deb.gpg", delay: pull }
+        - " => [4/5] RUN echo \"deb [signed-by=/usr/share/keyrings/dhi-deb.gpg] https://dhi.io/deb/debian/main trixie main\" > /etc/apt/sources.list.d/dhi.list"
+        - { text: " => [5/5] RUN apt-get update && apt-get install -y jq", delay: build }
+        - "      Get:1 https://dhi.io/deb/debian/main trixie InRelease  — signature OK"
+        - "      Setting up jq (1.7.1-1)  — provenance verified"
+        - " => exporting to image"
+        - " => => naming to docker.io/library/myapp:debian-hardened"
+
+  # ══ Demo #10 — docker dhi customization (CLI) ══════════════════════════════
+  - id: dhi-customization-prepare
+    when:
+      command: [docker, dhi, customization, prepare]
+      args: { 0: { any: true }, 1: { any: true } }
+    then:
+      output:
+        - "    i  Preparing customization scaffold for {{ args.0 }}:{{ args.1 }} ..."
+        - ""
+        - "name: node-with-git"
+        - ""
+        - "targets:"
+        - "  - destination: <your-namespace>/dhi-node"
+        - "    tag_definition_id: {{ args.0 }}/debian13/24"
+        - ""
+        - "contents:"
+        - "  packages: []"
+        - ""
+        - "platforms:"
+        - "  - linux/amd64"
+        - "  - linux/arm64"
+        - ""
+        - "compression: ZSTD"
+        - ""
+        - "    i  Redirect this to a file, add the packages you need, then run"
+        - "       `docker dhi customization create`."
+
+  - id: dhi-customization-create
+    when:
+      command: [docker, dhi, customization, create]
+      args: { 0: { any: true } }
+    then:
+      output:
+        - "    i  Validating {{ args.0 }} ..."
+        - { text: "    i  Creating customization ...", delay: pull }
+        - "    ✓ Customization created"
+        - ""
+        - "  ID          NAME            DESTINATION"
+        - "  cst_7f3a9c   node-with-git   <org>/dhi-node"
+        - ""
+        - "    i  Docker will build this image now and rebuild it automatically whenever"
+        - "       the base DHI or your OCI artifacts receive a patch."
+
+  - id: dhi-customization-build-list
+    when: { command: [docker, dhi, customization, build, list] }
+    then:
+      output:
+        - "  BUILD ID     STATUS      PLATFORMS                  FINISHED"
+        - "  bld_1a2b3c   succeeded   linux/amd64, linux/arm64   12s ago"
+
+  - id: dhi-customization-list
+    when: { command: [docker, dhi, customization, list] }
+    then:
+      output:
+        - "  ID          NAME            SOURCE   DESTINATION      LAST BUILD"
+        - "  cst_7f3a9c   node-with-git   node     <org>/dhi-node   ✓ succeeded"
+
+  - id: dhi-generic
+    when: { command: [docker, dhi] }
+    then:
+      output: ["    i  docker dhi command completed."]
+
+  - id: pull-customized
+    when:
+      command: [docker, pull]
+      args: { 0: { any: true } }
+    then:
+      output:
+        - "24-debian13: Pulling from {{ args.0 }}"
+        - { text: "a2f3f4b8c9d0: Pull complete", delay: pull }
+        - "Digest: sha256:c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2"
+        - "Status: Downloaded newer image for {{ args.0 }}"
+
+  - id: run-git-version
+    when:
+      command: [docker, run]
+      args: { 0: "git" }
+    then:
+      output: ["git version 2.43.0"]
+
+  - id: run-apk-info
+    when:
+      command: [docker, run]
+      args: { 0: "apk" }
+    then:
+      output:
+        - "libpng-1.6.44-r0 description:"
+        - "Portable Network Graphics library"
+        - ""
+        - "libpng-1.6.44-r0 origin:  dhi.io/apk/alpine/v3.23/main (Docker-hardened, signed)"
+        - "libpng-1.6.44-r0 webpage: https://dhi.io/apk/alpine/v3.23/main"
+
+  - id: run-cat-file
+    when:
+      command: [docker, run]
+      args: { 0: "cat" }
+    then:
+      output: ["https://dhi.io/apk/alpine/v3.23/main"]
+
   # BuildKit secret example (Demo #7) and any other tag.
   - id: build-generic
     when: { command: [docker, build] }
@@ -267,6 +403,22 @@ scenarios:
         - "       Base image         │  node:18                 │    2C    26H    25M   122L     4?"
         - "       Updated base image │  node:25-slim            │    0C     1H     2M    24L"
         - "                          │                          │    -2    -25    -23    -98     -4"
+
+  # Any other image (e.g. a customized DHI from Demo #10). Must stay AFTER the
+  # three specific quickviews above so it only catches the fall-through cases.
+  - id: scout-quickview-customized
+    when:
+      command: [docker, scout, quickview]
+      args: { 0: { any: true } }
+    then:
+      output:
+        - { text: "    i  Target             │  {{ args.0 }}", delay: scan }
+        - "                          │    0C     0H     0M     0L"
+        - "       Base image         │  dhi.io/node:24-debian13     │    0C     0H     0M     0L"
+        - ""
+        - "  Policy status  SUCCEEDED  (7/7 policies met)"
+        - ""
+        - "    ✓ Your added packages inherit the same 0-CVE posture and signed attestations."
 
   # ══ Docker Scout: policy ═══════════════════════════════════════════════════
   - id: scout-policy
