@@ -2,10 +2,9 @@
 
 👋 Welcome to **Creating a More Secure Production with Containers**!
 
-> 📋 **Attending a live workshop? Check in first.**
-> Add yourself to the shared roster so your facilitator knows you're here:
+> 👥 **You're not alone** — people who have started this workshop:
 >
-> ### [✍️ Sign in to the workshop →]($$checkinUrl$$)
+> ![workshop starts](https://visitor-badge.laobi.icu/badge?page_id=ajeetraina.labspace-security-demo.start&label=have%20started&color=blue)
 
 This lab walks you through **8 container security best practices** and a full
 **Docker Hardened Images (DHI) migration** using the catalog-service-node app —

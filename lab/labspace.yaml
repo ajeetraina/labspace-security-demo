@@ -118,15 +118,10 @@ sections:
   - title: "🎉 Recap & Next Steps"
     contentPath: 12-recap.md
 
-# $$var$$ substitution in markdown. `org` is overridden via ::variableDefinition
+# Variable substitution in markdown. `org` is overridden via ::variableDefinition
 # in Setup; `tier` / `dhiPrefix` are set by the ::variableSetButton picker there and
 # seeded with sensible free-tier defaults so every command reads correctly up front.
 variables:
-  # FACILITATOR: paste your workshop check-in form/sheet URL here (Google Form,
-  # Microsoft Forms, a shared Google Sheet, Luma, etc.). It's linked from the
-  # Introduction as "Sign in to the workshop". Leave the default to hide nothing
-  # — but until it points at a real form, the link goes to this placeholder.
-  checkinUrl: "https://example.com/replace-with-your-check-in-form"
   org: my-org
   tier: free
   dhiPrefix: "dhi.io/"

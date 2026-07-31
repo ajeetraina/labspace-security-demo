@@ -6,6 +6,10 @@
 vulnerable `node:18` image to a signed, hardened, near-zero-CVE Docker Hardened
 Image.
 
+> 🏁 **You made it to the end** — people who have reached this page:
+>
+> ![workshop finishers](https://visitor-badge.laobi.icu/badge?page_id=ajeetraina.labspace-security-demo.finish&label=have%20finished&color=success)
+
 ---
 
 ## The numbers you reproduced
