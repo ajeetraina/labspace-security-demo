@@ -1,11 +1,6 @@
 # Introduction
 
-👋 Welcome, **$$name$$**, to **Creating a More Secure Production with Containers**!
-
-> **New here?** Tell us your name so the lab (and your Recap page at the end) can
-> greet you personally. It stays in your browser — nothing is sent anywhere.
->
-> ::variableDefinition[name]{prompt="What's your name?"}
+👋 Welcome to **Creating a More Secure Production with Containers**!
 
 > 📋 **Attending a live workshop? Check in first.**
 > Add yourself to the shared roster so your facilitator knows you're here:

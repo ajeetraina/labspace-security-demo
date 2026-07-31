@@ -2,9 +2,9 @@
 
 `Lab complete` &nbsp; `▓▓▓▓▓▓▓▓▓▓`
 
-🏆 Nice work, **$$name$$** — you finished all **9 demos** and walked the full
-journey from a vulnerable `node:18` image to a signed, hardened, near-zero-CVE
-Docker Hardened Image.
+🏆 Nice work — you finished all **9 demos** and walked the full journey from a
+vulnerable `node:18` image to a signed, hardened, near-zero-CVE Docker Hardened
+Image.
 
 ---
 
@@ -43,5 +43,5 @@ Plus a full **Docker Hardened Images** migration with signed **SBOM**, **VEX**,
 - 🔍 [Docker Scout documentation](https://docs.docker.com/scout/)
 - 🛡️ [Docker's container security best practices](https://docs.docker.com/build/building/best-practices/)
 
-> **Thanks for joining, $$name$$!** Take these eight practices back to your own
-> Dockerfiles — most of the CVE reduction above comes from the first three.
+> **Thanks for joining!** Take these eight practices back to your own Dockerfiles
+> — most of the CVE reduction above comes from the first three.
