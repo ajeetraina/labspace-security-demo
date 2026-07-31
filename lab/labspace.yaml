@@ -125,6 +125,11 @@ variables:
   # `name` is set by the learner via ::variableDefinition in the Introduction so
   # greetings and the Recap page read personally. Seeded so it reads fine unset.
   name: there
+  # FACILITATOR: paste your workshop check-in form/sheet URL here (Google Form,
+  # Microsoft Forms, a shared Google Sheet, Luma, etc.). It's linked from the
+  # Introduction as "Sign in to the workshop". Leave the default to hide nothing
+  # — but until it points at a real form, the link goes to this placeholder.
+  checkinUrl: "https://example.com/replace-with-your-check-in-form"
   org: my-org
   tier: free
   dhiPrefix: "dhi.io/"

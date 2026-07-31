@@ -7,6 +7,11 @@
 >
 > ::variableDefinition[name]{prompt="What's your name?"}
 
+> 📋 **Attending a live workshop? Check in first.**
+> Add yourself to the shared roster so your facilitator knows you're here:
+>
+> ### [✍️ Sign in to the workshop →]($$checkinUrl$$)
+
 This lab walks you through **8 container security best practices** and a full
 **Docker Hardened Images (DHI) migration** using the catalog-service-node app —
 a real-world Node.js service with PostgreSQL, Kafka, and S3 dependencies.
