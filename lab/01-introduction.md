@@ -1,6 +1,11 @@
 # Introduction
 
-👋 Welcome to **Creating a More Secure Production with Containers**!
+👋 Welcome, **$$name$$**, to **Creating a More Secure Production with Containers**!
+
+> **New here?** Tell us your name so the lab (and your Recap page at the end) can
+> greet you personally. It stays in your browser — nothing is sent anywhere.
+>
+> ::variableDefinition[name]{prompt="What's your name?"}
 
 This lab walks you through **8 container security best practices** and a full
 **Docker Hardened Images (DHI) migration** using the catalog-service-node app —

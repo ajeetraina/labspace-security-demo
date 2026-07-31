@@ -1,5 +1,7 @@
 # Demo #3 — BP#2: Multi-Stage Builds
 
+`Demo 3 of 9` &nbsp; `▓▓▓░░░░░░`
+
 > **Best Practice #2:** Use multi-stage builds to keep prod images clean.
 > Dev tools, compilers, and test frameworks stay out of production.
 

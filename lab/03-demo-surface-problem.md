@@ -1,5 +1,7 @@
 # Demo #1 — Surface the Problem
 
+`Demo 1 of 9` &nbsp; `▓░░░░░░░░`
+
 > **The four attack vectors that keep production teams up at night:**
 > Image Vulnerabilities · Supply Chain Integrity · Runtime Attack Surface · Compliance
 

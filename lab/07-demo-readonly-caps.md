@@ -1,5 +1,7 @@
 # Demo #5 — BP#4: Read-Only Filesystem + Drop Linux Capabilities
 
+`Demo 5 of 9` &nbsp; `▓▓▓▓▓░░░░`
+
 > **Best Practice #4:** Even if an attacker gains code execution, a read-only container
 > with dropped capabilities severely limits what they can do next.
 

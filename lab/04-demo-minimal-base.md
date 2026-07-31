@@ -1,5 +1,7 @@
 # Demo #2 — BP#1: Minimal Base Images
 
+`Demo 2 of 9` &nbsp; `▓▓░░░░░░░`
+
 > **Best Practice #1:** Start with minimal base images.
 > Less OS surface = fewer CVEs = smaller attack window.
 

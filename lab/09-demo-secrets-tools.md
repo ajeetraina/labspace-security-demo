@@ -1,5 +1,7 @@
 # Demo #7 — BP#6, #7, #8: Secrets, Dev Tools, OS Tools
 
+`Demo 7 of 9` &nbsp; `▓▓▓▓▓▓▓░░`
+
 > **Best Practices #6, #7, #8:** Secrets must never be baked in.
 > Production images must exclude dev and OS tools.
 

@@ -1,5 +1,7 @@
 # Demo #9 — DHI Attestations and Scanner Integration
 
+`Demo 9 of 9` &nbsp; `▓▓▓▓▓▓▓▓▓`
+
 > **Built-in supply chain security:** Every DHI ships with signed SBOMs, VEX documents,
 > and SLSA provenance for audit-ready pipelines.
 

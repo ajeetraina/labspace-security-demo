@@ -115,11 +115,16 @@ sections:
     contentPath: 10-demo-dhi-migration.md
   - title: "Demo #9 — DHI Attestations + Scanners"
     contentPath: 11-demo-dhi-attestations.md
+  - title: "🎉 Recap & Next Steps"
+    contentPath: 12-recap.md
 
 # $$name$$ substitution in markdown. `org` is overridden via ::variableDefinition
 # in Setup; `tier` / `dhiPrefix` are set by the ::variableSetButton picker there and
 # seeded with sensible free-tier defaults so every command reads correctly up front.
 variables:
+  # `name` is set by the learner via ::variableDefinition in the Introduction so
+  # greetings and the Recap page read personally. Seeded so it reads fine unset.
+  name: there
   org: my-org
   tier: free
   dhiPrefix: "dhi.io/"

@@ -1,5 +1,7 @@
 # Demo #6 — BP#5: Scan Continuously, Not Just at Build
 
+`Demo 6 of 9` &nbsp; `▓▓▓▓▓▓░░░`
+
 > **Best Practice #5:** New CVEs are disclosed every day against images you built
 > months ago. Scanning must happen throughout the entire SDLC — at code, build,
 > registry push, and in production.

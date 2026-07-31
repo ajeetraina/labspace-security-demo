@@ -1,5 +1,7 @@
 # Demo #8 — Migrate to Docker Hardened Images
 
+`Demo 8 of 9` &nbsp; `▓▓▓▓▓▓▓▓░`
+
 > **The proactive approach: Start Secure.**
 > DHI images are purpose-built from the ground up to be extremely minimal —
 > not stripped-down versions of something bloated.

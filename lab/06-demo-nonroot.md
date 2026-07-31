@@ -1,5 +1,7 @@
 # Demo #4 — BP#3: Non-Root User
 
+`Demo 4 of 9` &nbsp; `▓▓▓▓░░░░░`
+
 > **Best Practice #3:** Never run containers as root.
 > Root inside a container is effectively root on the host if isolation fails.
 
