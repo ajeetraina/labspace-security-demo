@@ -40,20 +40,45 @@ vulnerabilities each candidate eliminates.
 
 Open :filelink[pipeline-docker-cloud.yaml]{path="catalog-service-node/.github/workflows/pipeline-docker-cloud.yaml"}.
 
-Key gate step:
+The workflow is three steps: **build the image locally**, then **scan it with
+Scout**, and **fail the run** if it finds fixable critical/high CVEs — so a
+vulnerable image never reaches production.
 
 ```yaml no-run-button
+      - name: Build image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true                       # load into the local engine, don't push
+          tags: catalog-service:${{ github.sha }}
+
       - name: Docker Scout CVEs
         uses: docker/scout-action@v1
         with:
           command: cves
-          image: ${{ steps.build.outputs.imageid }}
+          image: catalog-service:${{ github.sha }}
           only-severities: critical,high
           exit-code: true
 ```
 
-`exit-code: true` makes the pipeline **fail** if critical/high CVEs are found —
-the gate that prevents vulnerable images from reaching production.
+**Why scan a locally-loaded image?** `load: true` builds into the engine so Scout
+can inspect it *before* anything is pushed — the gate runs first, the push never
+happens if it fails.
+
+**Reference the image by its tag.** Scout takes the same tag you built
+(`catalog-service:${{ github.sha }}`). Reusing the tag keeps the build and scan
+steps obviously in sync — clearer than passing an opaque image ID.
+
+**`exit-code: true` is the gate.** With the `cves` command it returns a non-zero
+exit code (`2`) when critical/high CVEs are present, which fails the workflow run
+and blocks the vulnerable image from going further.
+
+> **Note — attestations belong on the push path.** SBOM and provenance
+> attestations (`sbom: true`, `provenance: mode=max`) can't ride along with
+> `load: true`: the docker exporter that `load` uses has nowhere to store them.
+> They're generated when you **push** to a registry — you'll add them in the
+> Docker Hardened Images attestations demo.
 
 ## Background SBOM indexing in Docker Desktop
 

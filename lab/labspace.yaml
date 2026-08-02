@@ -72,6 +72,11 @@ files:
               username: ${{ secrets.DOCKER_USER }}
               password: ${{ secrets.DOCKER_PAT }}
 
+          # Build the image into the local engine so Scout can scan it before
+          # anything is pushed. `load: true` uses the docker exporter, which
+          # cannot carry SBOM/provenance attestations — those belong on the
+          # registry-push path (see the DHI attestations demo), so we don't set
+          # them here.
           - name: Build image
             id: build
             uses: docker/build-push-action@v6
@@ -79,15 +84,13 @@ files:
               context: .
               load: true
               tags: catalog-service:${{ github.sha }}
-              sbom: true
-              provenance: mode=max
 
           # Fail the build if fixable critical/high CVEs are present.
           - name: Docker Scout CVEs
             uses: docker/scout-action@v1
             with:
               command: cves
-              image: ${{ steps.build.outputs.imageid }}
+              image: catalog-service:${{ github.sha }}
               only-severities: critical,high
               exit-code: true
 
