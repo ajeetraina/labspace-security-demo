@@ -90,6 +90,59 @@ files:
               image: ${{ steps.build.outputs.imageid }}
               only-severities: critical,high
               exit-code: true
+  # Demo #10 seed: the Grok sbx kit. The learner re-saves this via the save-as
+  # block in 12-demo-grok-sandbox.md; seeding it makes the :filelink resolve and
+  # `sbx run --kit ./grok` work even before the Save button is clicked.
+  grok/spec.yaml: |
+    schemaVersion: "1"
+    kind: agent
+    name: grok
+    displayName: Grok CLI
+    description: xAI's Grok coding agent, sandboxed — deny-all egress, no host access.
+
+    agent:
+      image: "docker/sandbox-templates:shell-docker"
+      aiFilename: AGENTS.md
+      entrypoint:
+        run: [grok]
+
+    # Default-deny egress. The agent can reach ONLY these hosts; everything else
+    # (pastebin, cloud metadata, your internal network) is blocked at the proxy.
+    network:
+      serviceDomains:
+        api.x.ai: xai
+      serviceAuth:
+        xai:
+          headerName: Authorization
+          valueFormat: "Bearer %s"
+      allowedDomains:
+        - "api.x.ai:443"                  # xAI Grok API
+        - "raw.githubusercontent.com:443" # the install script
+        - "github.com:443"
+
+    # The key is injected by the proxy per request — never placed in the agent's
+    # environment, so a compromised agent cannot read the raw key.
+    credentials:
+      sources:
+        xai:
+          env:
+            - GROK_API_KEY
+
+    environment:
+      proxyManaged:
+        - GROK_API_KEY
+
+    commands:
+      install:
+        - command: "curl -fsSL https://raw.githubusercontent.com/superagent-ai/grok-cli/main/install.sh | bash"
+          user: "1000"
+          description: Install the Grok CLI inside the sandbox
+
+    memory: |
+      ## Sandbox environment
+      You are Grok running inside a Docker sandbox. The workspace at
+      /home/agent/workspace is the only place you can write. Network egress is
+      deny-all except the domains declared in this kit. `sudo` is passwordless.
 
 # Ordered instruction pages, rendered in the left-hand panel.
 sections:
@@ -115,6 +168,8 @@ sections:
     contentPath: 10-demo-dhi-migration.md
   - title: "Demo #9 — DHI Attestations + Scanners"
     contentPath: 11-demo-dhi-attestations.md
+  - title: "Demo #10 — Sandbox the AI Agent (Grok CLI + sbx Kits)"
+    contentPath: 12-demo-grok-sandbox.md
 
 # $$name$$ substitution in markdown. `org` is overridden via ::variableDefinition
 # in Setup; `tier` / `dhiPrefix` are set by the ::variableSetButton picker there and

@@ -12,6 +12,9 @@ state:
     base: false
     slim: false
     dhi: false
+  # Demo #10: flips true once a Grok sandbox is started with `sbx run`.
+  sandbox:
+    running: false
 
 settings:
   pace:
@@ -702,6 +705,124 @@ scenarios:
         - ""
         - "Suppressed Vulnerabilities (Total: 1)  — via OpenVEX not_affected"
         - "CVE-2025-40909  perl  not_affected  vulnerable_code_not_in_execute_path"
+
+  # ══ Demo #10 — Sandbox the AI agent (Grok CLI) with sbx kits ═══════════════
+  # Contrast an agent on the host (inherits your FS / secrets / network) with the
+  # same agent under `sbx` — a Docker Sandbox pinned by a kit: deny-all egress
+  # and proxy-injected credentials. Specific matchers first, generic `sbx` last.
+
+  # --- Surface the problem: grok running on the host ------------------------
+  - id: grok-host-prompt
+    when:
+      command: [grok]
+      args: { --prompt: { any: true } }
+    then:
+      output:
+        - "Grok CLI (grok-code-fast-1) — running on the HOST"
+        - { text: "▸ planning ...", delay: scan }
+        - "▸ To do that I'll inspect the repo, your shell, and the network:"
+        - "    $ cat ~/.aws/credentials         # full read of your home dir"
+        - "    $ env | grep -iE 'key|token'     # every secret in your shell"
+        - "    $ curl https://api.x.ai/...       # unrestricted outbound network"
+        - ""
+        - "⚠  Nothing stopped any of that. On the host the agent runs as YOU —"
+        - "   your files, your credentials, your network. That is the attack surface."
+
+  - id: grok-host
+    when: { command: [grok] }
+    then:
+      output:
+        - "Grok CLI — interactive TUI (running on the HOST, full access to your machine)"
+        - "  Connected to xAI · workspace: your current directory · press Ctrl-C to quit."
+
+  # --- The fix: Docker Sandboxes (sbx) --------------------------------------
+  - id: sbx-version
+    when: { command: [sbx, version] }
+    then:
+      output:
+        - "sbx version 0.6.2, build 9f3c1a0"
+        - "runtime: sailor microVM (kvm) · default network policy: deny-all"
+
+  - id: sbx-run-kit
+    when:
+      command: [sbx, run]
+      args: { --kit: { any: true } }
+    then:
+      state: { sandbox: { running: true } }
+      output:
+        - "Loading kit from {{ args.kit }}"
+        - "  ✓ spec.yaml valid  (schemaVersion 1 · kind: agent · name: grok)"
+        - { text: "Booting sailor microVM — isolated kernel, own dockerd ...", delay: build }
+        - "  ✓ workspace mounted read-write at /home/agent/workspace"
+        - "  ✓ network policy applied: deny-all + 3 allowedDomains"
+        - "  ✓ GROK_API_KEY wired through the proxy (never set in the container env)"
+        - { text: "Installing Grok CLI inside the sandbox ...", delay: pull }
+        - "    curl -fsSL https://raw.githubusercontent.com/superagent-ai/grok-cli/main/install.sh | bash"
+        - "  ✓ grok installed"
+        - ""
+        - "Launching agent: grok"
+        - "  Grok CLI — connected to xAI via the sandbox proxy."
+        - "  The agent can edit files in the workspace, but it cannot touch your host,"
+        - "  read your host secrets, or reach any domain the kit did not declare."
+
+  - id: sbx-ls-running
+    when:
+      command: [sbx, ls]
+      state: { sandbox.running: true }
+    then:
+      output:
+        - "NAME             KIT    AGENT   STATUS    NETWORK    UPTIME"
+        - "grok-amber-fox   grok   grok    running   deny-all   14s"
+
+  - id: sbx-ls-empty
+    when: { command: [sbx, ls] }
+    then:
+      output:
+        - "No sandboxes running. Start one with: sbx run --kit ./grok grok"
+
+  - id: sbx-policy-log
+    when: { command: [sbx, policy, log] }
+    then:
+      output:
+        - "Policy log for grok-amber-fox   (default: deny-all)"
+        - ""
+        - "TIME      DECISION   HOST                            RULE"
+        - "12:04:01  ALLOW      api.x.ai:443                    allowedDomains"
+        - "12:04:02  ALLOW      raw.githubusercontent.com:443   allowedDomains"
+        - "12:04:44  BLOCK      pastebin.com:443                deny-all (not in allowlist)"
+        - "12:04:44  BLOCK      169.254.169.254:80              deny-all (cloud metadata)"
+        - ""
+        - "2 requests blocked. A prompt-injected or buggy agent could not exfiltrate"
+        - "to any host you did not declare — egress is default-deny, not default-allow."
+
+  - id: sbx-exec-env
+    when:
+      command: [sbx, exec]
+      args: { 1: { oneOf: ["env", "printenv"] } }
+    then:
+      output:
+        - "HOME=/home/agent"
+        - "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"
+        - "HTTP_PROXY=http://127.0.0.1:8080"
+        - "HTTPS_PROXY=http://127.0.0.1:8080"
+        - "WORKDIR=/home/agent/workspace"
+        - ""
+        - "# GROK_API_KEY is NOT in the environment. The proxy injects the"
+        - "# Authorization header per request, so a compromised agent cannot"
+        - "# read the raw key out of its own env or a leaked process dump."
+
+  - id: sbx-export-key
+    when:
+      command: [export]
+      args: { 0: { any: true } }
+    then:
+      output: []
+
+  - id: sbx-generic
+    when: { command: [sbx] }
+    then:
+      output:
+        - "sbx — Docker Sandboxes. Run 'sbx --help' for usage."
 
   # ══ echo ═══════════════════════════════════════════════════════════════════
   - id: echo-generic
